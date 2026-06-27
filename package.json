@@ -1,6 +1,6 @@
 {
   "name": "cnpc-javadoc-mcp-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MCP server for CustomNPCs (CNPC) JavaDoc API lookup — search methods/fields and class hierarchies across CNPC versions and forks",
   "type": "module",
   "main": "dist/index.js",

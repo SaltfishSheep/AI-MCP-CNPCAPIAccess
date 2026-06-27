@@ -30,6 +30,12 @@ import { getPackageVersion } from './util.js';
 
 const SUPPORTED_VERSIONS = getSupportedVersions();
 
+// ── Per-version cache build lock ─────────────────────────────────────────────
+// Prevents concurrent requests for the same version from triggering duplicate builds.
+// The first request starts the build; subsequent requests await the same Promise.
+
+const buildLocks = new Map<string, Promise<string | null>>();
+
 const DEFAULT_OUTPUT =
   '[%type%] %class%/%name% %desc% %access% %is_static% %sideonly%';
 
@@ -87,12 +93,36 @@ function errorResponse(msg: string) {
 /**
  * Ensure cache is available for a given MC version.
  * Auto-builds if missing. Returns an error response string if failed, or null on success.
+ *
+ * Uses a per-version Promise lock so concurrent requests for the same version
+ * share a single build instead of racing each other.
  */
 async function ensureCache(mcVersion: string): Promise<string | null> {
+  // Fast path: cache already valid — no lock needed
   if (validateCache(mcVersion)) {
-    // Cache exists on disk and is valid — getCachedRows handles version switching
     return null;
   }
+
+  // If a build is already in-flight for this version, await it
+  const existing = buildLocks.get(mcVersion);
+  if (existing) {
+    return existing;
+  }
+
+  // Start a new build and store the Promise before any await
+  const buildPromise = doBuild(mcVersion);
+  buildLocks.set(mcVersion, buildPromise);
+
+  try {
+    return await buildPromise;
+  } finally {
+    // Remove lock whether build succeeded or failed
+    buildLocks.delete(mcVersion);
+  }
+}
+
+/** Actual build logic, separated so the lock wrapping is clean. */
+async function doBuild(mcVersion: string): Promise<string | null> {
   console.error(`[cnpc-javadoc] Cache missing for CNPC ${mcVersion}, building...`);
   try {
     await buildJavadocCache(mcVersion, CACHE_DIR, false);
